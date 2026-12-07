@@ -73,3 +73,43 @@ fn prefilter_does_not_skip_pending_match() {
     assert_eq!(expected, dfa.try_search_fwd(&input));
     assert_eq!(expected, dfa.to_sparse().unwrap().try_search_fwd(&input));
 }
+
+#[test]
+fn is_match_empty_split_does_not_hide_later_match() {
+    use regex_automata::{
+        dfa::{dense::DFA, Automaton},
+        HalfMatch, Input, PatternID,
+    };
+
+    let dfa = DFA::new(r"(?-u:\B)|é").unwrap();
+    let input = Input::new("aéa").earliest(true);
+    assert_eq!(
+        dfa.try_search_fwd(&input),
+        Ok(Some(HalfMatch::new(PatternID::ZERO, 3)))
+    );
+    let dfa = DFA::new(r"(?-u:\B)|aé").unwrap();
+    let input = Input::new("aéa").earliest(true);
+    assert_eq!(
+        dfa.try_search_fwd(&input),
+        Ok(Some(HalfMatch::new(PatternID::ZERO, 3)))
+    );
+}
+
+#[test]
+fn reverse_is_match_empty_split_does_not_hide_later_match() {
+    use regex_automata::{
+        dfa::{dense, Automaton},
+        nfa::thompson,
+        HalfMatch, Input, PatternID,
+    };
+
+    let dfa = dense::Builder::new()
+        .thompson(thompson::Config::new().reverse(true))
+        .build(r"(?-u:\B)|é")
+        .unwrap();
+    let input = Input::new("aéa").earliest(true);
+    assert_eq!(
+        dfa.try_search_rev(&input),
+        Ok(Some(HalfMatch::new(PatternID::ZERO, 1)))
+    );
+}

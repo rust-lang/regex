@@ -1022,3 +1022,21 @@ haystack = "ab"
 matches = [[0, 2]]
 unicode = false
 utf8 = false
+
+[[test]]
+name = "i1425-100"
+regex = '(?-u:\B)|é'
+haystack = "aéa"
+matches = [[1, 3]]
+
+[[test]]
+name = "i1425-200"
+regex = 'é|(?-u:\B)'
+haystack = "aéa"
+matches = [[1, 3]]
+
+[[test]]
+name = "i1425-300"
+regex = '(?-u:\B)|aé'
+haystack = "aéa"
+matches = [[0, 3]]

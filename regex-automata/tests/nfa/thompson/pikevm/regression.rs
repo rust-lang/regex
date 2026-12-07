@@ -53,3 +53,42 @@ fn too_many_slots_capturing_pattern() {
         }
     }
 }
+
+#[test]
+fn is_match_empty_split_does_not_hide_later_match() {
+    use regex_automata::{
+        nfa::thompson::pikevm::PikeVM, util::primitives::NonMaxUsize, Input,
+        PatternID,
+    };
+
+    let pattern = r"(?-u:\B)|é";
+    let haystack = "aéa";
+    let vm = PikeVM::new(pattern).unwrap();
+    let mut cache = vm.create_cache();
+    assert!(vm.is_match(&mut cache, haystack));
+    let mut slots = [None; 2];
+    let input = Input::new(haystack).earliest(true);
+    assert_eq!(
+        vm.search_slots(&mut cache, &input, &mut slots),
+        Some(PatternID::ZERO)
+    );
+    assert_eq!(&slots, &[NonMaxUsize::new(1), NonMaxUsize::new(3)]);
+    #[cfg(feature = "nfa-backtrack")]
+    {
+        use regex_automata::nfa::thompson::backtrack::BoundedBacktracker;
+
+        let bt = BoundedBacktracker::new(pattern).unwrap();
+        let mut cache = bt.create_cache();
+        assert_eq!(bt.try_is_match(&mut cache, haystack), Ok(true));
+    }
+    let vm = PikeVM::new(r"é|(?-u:\B)").unwrap();
+    let mut cache = vm.create_cache();
+    assert!(vm.is_match(&mut cache, haystack));
+    let vm = PikeVM::new(r"(?-u:\B)|aé").unwrap();
+    let mut cache = vm.create_cache();
+    assert!(vm.is_match(&mut cache, haystack));
+    let vm = PikeVM::new(r"(?-u:\B)").unwrap();
+    let mut cache = vm.create_cache();
+    assert!(vm.is_match(&mut cache, "a☃"));
+    assert!(!vm.is_match(&mut cache, "a"));
+}
