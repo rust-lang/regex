@@ -393,6 +393,14 @@ impl<P: PrefilterI> Strategy for Pre<P> {
         if input.is_done() {
             return None;
         }
+        // A prefilter only ever stands in for a regex with a single pattern,
+        // so a search for any other pattern ID can't match. Every other regex
+        // engine reports no match for an invalid pattern ID too.
+        if let Anchored::Pattern(pid) = input.get_anchored() {
+            if pid != PatternID::ZERO {
+                return None;
+            }
+        }
         if input.get_anchored().is_anchored() {
             return self
                 .pre
