@@ -47,6 +47,34 @@ fn too_many_slots() -> Result<()> {
     Ok(())
 }
 
+// The prefilter strategy used for regexes that are just exact literals must
+// report no match for a pattern ID that doesn't exist, like every other regex
+// engine does.
+#[test]
+fn prefilter_strategy_invalid_pattern_id() -> Result<()> {
+    use regex_automata::{Anchored, Input, PatternID};
+
+    // Each of these is a single pattern of exact literals, so the meta regex
+    // engine uses a prefilter directly instead of a regex engine.
+    let patterns = ["a", "a|b", "a|b|c", "Sherlock", "Samwise|Gandalf"];
+    for pattern in patterns {
+        let re = Regex::new(pattern)?;
+        let haystack = pattern.split('|').next().unwrap();
+        let input = Input::new(haystack)
+            .anchored(Anchored::Pattern(PatternID::must(1)));
+        assert_eq!(None, re.search(&input), "{pattern:?}");
+        assert!(!re.is_match(input.clone()), "{pattern:?}");
+        let mut patset = PatternSet::new(re.pattern_len());
+        re.which_overlapping_matches(&input, &mut patset);
+        assert!(patset.is_empty(), "{pattern:?}");
+        // The only pattern that does exist still matches.
+        let input = input.anchored(Anchored::Pattern(PatternID::ZERO));
+        let m = re.search(&input).expect(pattern);
+        assert_eq!(0..haystack.len(), m.range(), "{pattern:?}");
+    }
+    Ok(())
+}
+
 /// Tests the default configuration of the meta regex engine.
 #[test]
 fn default() -> Result<()> {
