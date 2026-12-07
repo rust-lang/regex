@@ -92,3 +92,15 @@ fn regression_complete_literals_suffix_incorrect() {
     let hay = "FUBAR";
     assert_eq!(0, re.find_iter(hay).count());
 }
+
+#[test]
+fn regression_is_match_empty_split_before_real_match() {
+    let re = regex!(r"(?-u:\B)|é");
+    assert!(re.is_match("aéa"));
+    assert_eq!(re.find("aéa").map(|m| m.range()), Some(1..3));
+    let re = regex!(r"é|(?-u:\B)");
+    assert!(re.is_match("aéa"));
+    let re = regex!(r"(?-u:\B)|aé");
+    assert!(re.is_match("aéa"));
+    assert_eq!(re.find("aéa").map(|m| m.range()), Some(0..3));
+}

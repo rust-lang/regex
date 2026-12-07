@@ -240,8 +240,14 @@ where
     // EOI.
     let mut value = init_value;
     let mut input = input.clone();
+    let mut retry_from_origin = input.get_earliest();
+    if retry_from_origin {
+        input.set_earliest(false);
+    }
     while !input.is_char_boundary(match_offset) {
-        if forward {
+        if retry_from_origin {
+            retry_from_origin = false;
+        } else if forward {
             // The unwrap is OK here because overflowing usize while
             // iterating over a slice is impossible, at it would require
             // a slice of length greater than isize::MAX, which is itself
