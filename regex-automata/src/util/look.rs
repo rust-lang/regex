@@ -866,32 +866,15 @@ impl LookMatcher {
                 // anyway, and thus, the byte classes don't need to either
                 // since they are themselves only used in DFAs.
                 //
-                // FIXME: It seems like the calls to 'set_range' here are
-                // completely invariant, which means we could just hard-code
-                // them here without needing to write a loop. And we only need
-                // to do this dance at most once per regex.
+                // The word bytes (as defined by 'utf8::is_word_byte') are
+                // exactly [0-9A-Z_a-z], so marking each of those ranges also
+                // splits up all of the non-word bytes in between them.
                 //
                 // FIXME: Is this correct for \B?
-                let iswb = utf8::is_word_byte;
-                // This unwrap is OK because we guard every use of 'asu8' with
-                // a check that the input is <= 255.
-                let asu8 = |b: u16| u8::try_from(b).unwrap();
-                let mut b1: u16 = 0;
-                let mut b2: u16;
-                while b1 <= 255 {
-                    b2 = b1 + 1;
-                    while b2 <= 255 && iswb(asu8(b1)) == iswb(asu8(b2)) {
-                        b2 += 1;
-                    }
-                    // The guards above guarantee that b2 can never get any
-                    // bigger.
-                    assert!(b2 <= 256);
-                    // Subtracting 1 from b2 is always OK because it is always
-                    // at least 1 greater than b1, and the assert above
-                    // guarantees that the asu8 conversion will succeed.
-                    set.set_range(asu8(b1), asu8(b2.checked_sub(1).unwrap()));
-                    b1 = b2;
-                }
+                set.set_range(b'0', b'9');
+                set.set_range(b'A', b'Z');
+                set.set_range(b'_', b'_');
+                set.set_range(b'a', b'z');
             }
         }
     }
@@ -2533,6 +2516,31 @@ mod tests {
 
         let set = LookSet::empty().insert(Look::WordEndHalfUnicode);
         assert_eq!(1, set.iter().count());
+    }
+
+    // Checks that the byte classes produced for word boundary assertions
+    // put two adjacent bytes into the same class precisely when they agree
+    // on whether they are word bytes.
+    #[test]
+    #[cfg(feature = "alloc")]
+    fn add_to_byteset_word() {
+        use crate::util::{alphabet::ByteClassSet, utf8};
+
+        let matcher = LookMatcher::new();
+        for look in LookSet::full().iter() {
+            if !LookSet::singleton(look).contains_word() {
+                continue;
+            }
+            let mut set = ByteClassSet::empty();
+            matcher.add_to_byteset(look, &mut set);
+            let classes = set.byte_classes();
+            for b in 0..=254u8 {
+                let same_class = classes.get(b) == classes.get(b + 1);
+                let same_word =
+                    utf8::is_word_byte(b) == utf8::is_word_byte(b + 1);
+                assert_eq!(same_word, same_class, "{look:?}, byte {b}");
+            }
+        }
     }
 
     #[test]
