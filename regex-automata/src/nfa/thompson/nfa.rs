@@ -1270,6 +1270,11 @@ pub(super) struct Inner {
 impl Inner {
     /// Runs any last finalization bits and turns this into a full NFA.
     pub(super) fn into_nfa(mut self) -> NFA {
+        // Look byte classes depend only on the look kind, so add them once
+        // per kind.
+        for look in self.look_set_any.iter() {
+            self.look_matcher.add_to_byteset(look, &mut self.byte_class_set);
+        }
         self.byte_classes = self.byte_class_set.byte_classes();
         // Do epsilon closure from the start state of every pattern in order
         // to compute various properties such as look-around assertions and
@@ -1366,8 +1371,6 @@ impl Inner {
             }
             State::Dense { .. } => unreachable!(),
             State::Look { look, .. } => {
-                self.look_matcher
-                    .add_to_byteset(look, &mut self.byte_class_set);
                 self.look_set_any = self.look_set_any.insert(look);
             }
             State::Capture { .. } => {
@@ -2056,6 +2059,26 @@ mod tests {
         assert_eq!(24, core::mem::size_of::<State>());
         #[cfg(target_pointer_width = "32")]
         assert_eq!(20, core::mem::size_of::<State>());
+    }
+
+    // Checks the byte classes of NFAs with a mix of look-around assertions,
+    // and that forward and reverse NFAs agree on them.
+    #[test]
+    #[cfg(feature = "syntax")]
+    fn look_byte_classes() {
+        use crate::nfa::thompson::WhichCaptures;
+
+        let rev =
+            NFA::config().reverse(true).which_captures(WhichCaptures::None);
+        let cases = [(r"\A\bfoo\B\z", 14), (r"(?m)^a$|(?-u:\b)x", 15)];
+        for (pattern, len) in cases {
+            let f = NFA::new(pattern).unwrap();
+            let r =
+                NFA::compiler().configure(rev.clone()).build(pattern).unwrap();
+            let (f, r) = (f.byte_classes(), r.byte_classes());
+            assert_eq!(len, f.alphabet_len(), "{pattern}");
+            assert!((0..=255).all(|b| f.get(b) == r.get(b)), "{pattern}");
+        }
     }
 
     #[test]
