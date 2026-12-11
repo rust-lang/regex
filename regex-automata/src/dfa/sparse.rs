@@ -2689,4 +2689,16 @@ mod tests {
         assert_eq!(Err(expected), dfa2.try_search_fwd(&input));
         assert_eq!(dfa.quitset, dfa2.quitset);
     }
+
+    // See the test of the same name in src/dfa/dense.rs. In a sparse DFA a
+    // byte in the EOI class misses every transition in a state instead, since
+    // `State::next` only searches the transitions before the EOI one.
+    #[test]
+    fn regression_byte_class_not_eoi() {
+        let mut dfa = DFA::new("foo$").unwrap().to_sparse().unwrap();
+        let eoi = u8::try_from(dfa.byte_classes().alphabet_len() - 1).unwrap();
+        dfa.tt.classes.set(b'\x00', eoi);
+        let buf = dfa.to_bytes_native_endian();
+        crate::dfa::sparse::DFA::from_bytes(&buf).unwrap_err();
+    }
 }
