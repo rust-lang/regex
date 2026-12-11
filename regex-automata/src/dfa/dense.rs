@@ -5300,4 +5300,18 @@ mod tests {
         assert_eq!(Err(expected), dfa2.try_search_fwd(&input));
         assert_eq!(dfa.quitset(), dfa2.quitset());
     }
+
+    // The last equivalence class in a DFA's alphabet is the EOI sentinel's,
+    // and `State::transitions` reads the EOI transition from that slot. A byte
+    // in that class therefore follows the end-of-input transition in the
+    // middle of a haystack, so `from_bytes` has to reject a byte class map
+    // that puts one there.
+    #[test]
+    fn regression_byte_class_not_eoi() {
+        let mut dfa = DFA::new("foo$").unwrap();
+        let eoi = u8::try_from(dfa.byte_classes().alphabet_len() - 1).unwrap();
+        dfa.tt.classes.set(b'\x00', eoi);
+        let (buf, _) = dfa.to_bytes_native_endian();
+        DFA::from_bytes(&buf).unwrap_err();
+    }
 }

@@ -249,10 +249,17 @@ impl ByteClasses {
         // We specifically don't use 'classes.iter()' here because that
         // iterator depends on 'classes.alphabet_len()' being correct. But that
         // is precisely the thing we're trying to verify below!
+        //
+        // Note that the bound is one less than the alphabet length. The last
+        // class in the alphabet belongs to the EOI sentinel and is never a
+        // class that a byte is in. Both DFA implementations index a state's
+        // transitions by class and read the EOI transition from that last
+        // slot, so a byte sharing a class with EOI would follow the
+        // end-of-input transition in the middle of a haystack.
         for &b in classes.0.iter() {
-            if usize::from(b) >= classes.alphabet_len() {
+            if usize::from(b) >= classes.alphabet_len() - 1 {
                 return Err(DeserializeError::generic(
-                    "found equivalence class greater than alphabet len",
+                    "found equivalence class greater than last byte class",
                 ));
             }
         }
@@ -921,6 +928,28 @@ mod tests {
     use alloc::{vec, vec::Vec};
 
     use super::*;
+
+    // A byte is never in the same equivalence class as the EOI sentinel, which
+    // always gets the last class in the alphabet. The bound used here was the
+    // alphabet length itself, which includes that class, so a map that put a
+    // byte in it was accepted.
+    #[test]
+    fn byte_classes_reject_eoi_class() {
+        let mut set = ByteClassSet::empty();
+        set.set_range(b'a', b'z');
+        let classes = set.byte_classes();
+        // Bytes are in classes 0, 1 and 2, and EOI is in class 3.
+        assert_eq!(4, classes.alphabet_len());
+
+        let mut bytes = [0u8; 256];
+        classes.write_to(&mut bytes).unwrap();
+        let (got, nread) = ByteClasses::from_bytes(&bytes).unwrap();
+        assert_eq!(256, nread);
+        assert_eq!(2, got.get(255));
+
+        bytes[0] = 3;
+        assert!(ByteClasses::from_bytes(&bytes).is_err());
+    }
 
     #[test]
     fn byte_classes() {
