@@ -196,7 +196,13 @@ impl<'p> Spans<'p> {
     /// location. This only applies to spans that occur within a single line.
     fn notate(&self) -> String {
         let mut notated = String::new();
-        for (i, line) in self.pattern.lines().enumerate() {
+        // lines() omits the empty line after a final newline. Show it
+        // when an error points there.
+        let show_trailing_line = self.pattern.ends_with('\n')
+            && self.by_line.last().map_or(false, |spans| !spans.is_empty());
+        let lines =
+            self.pattern.lines().chain(show_trailing_line.then_some(""));
+        for (i, line) in lines.enumerate() {
             if self.line_number_width > 0 {
                 notated.push_str(&self.left_pad_line_number(i + 1));
                 notated.push_str(": ");
@@ -293,6 +299,14 @@ mod tests {
         let err = Parser::new().parse("a{\n").unwrap_err();
         // This test checks that the error formatter doesn't panic.
         assert!(!err.to_string().is_empty());
+    }
+
+    #[test]
+    fn notate_error_on_trailing_empty_line() {
+        for pattern in ["(?x)\\xA\n", "(?x)\\xA\r\n"] {
+            let err = Parser::new().parse(pattern).unwrap_err();
+            assert!(err.to_string().contains("\n2: \n   ^\n"), "{err}");
+        }
     }
 
     // See: https://github.com/rust-lang/regex/issues/545
