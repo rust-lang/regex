@@ -3238,6 +3238,11 @@ mod tests {
         let cls = uclass(&[('a', 'a'), ('b', 'b')]);
         let expected = vec![('a', 'b')];
         assert_eq!(expected, uranges(&cls));
+
+        let cls =
+            uclass(&[('\u{D7FF}', '\u{D7FF}'), ('\u{E000}', '\u{E000}')]);
+        let expected = vec![('\u{D7FF}', '\u{E000}')];
+        assert_eq!(expected, uranges(&cls));
     }
 
     #[test]
@@ -3463,6 +3468,16 @@ mod tests {
 
         let cls = uclass(&[('\u{E001}', '\u{10FFFF}')]);
         let expected = uclass(&[('\x00', '\u{E000}')]);
+        assert_eq!(expected, unegate(&cls));
+
+        let cls =
+            uclass(&[('\u{D7FF}', '\u{D7FF}'), ('\u{E000}', '\u{E000}')]);
+        let expected =
+            uclass(&[('\x00', '\u{D7FE}'), ('\u{E001}', '\u{10FFFF}')]);
+        assert_eq!(expected, unegate(&cls));
+
+        let cls = uclass(&[('\x00', '\u{D7FF}'), ('\u{E000}', '\u{10FFFF}')]);
+        let expected = uclass(&[]);
         assert_eq!(expected, unegate(&cls));
     }
 
