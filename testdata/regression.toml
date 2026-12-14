@@ -1022,3 +1022,24 @@ haystack = "ab"
 matches = [[0, 2]]
 unicode = false
 utf8 = false
+
+# A negated class whose members sit on either side of the surrogate range used
+# to match those same members, because U+D7FF and U+E000 weren't treated as
+# adjacent when canonicalizing a class.
+#
+# See: https://github.com/rust-lang/regex/issues/1397
+[[test]]
+name = "negated-class-across-surrogate-range"
+regex = '[^\x{D7FF}\x{E000}]'
+haystack = "\uD7FF\uE000"
+matches = []
+
+# Same as above, except the class covers every scalar value and so its
+# negation can never match.
+#
+# See: https://github.com/rust-lang/regex/issues/1397
+[[test]]
+name = "negated-class-covering-all-scalar-values"
+regex = '[^\x{0}-\x{D7FF}\x{E000}-\x{10FFFF}]'
+haystack = "\uD7FF\uE000"
+matches = []

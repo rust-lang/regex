@@ -561,9 +561,13 @@ impl ClassRange {
     /// are contiguous if and only if the ranges are either overlapping or
     /// adjacent.
     fn is_contiguous(&self, other: &ClassRange) -> bool {
-        let (s1, e1) = (u32::from(self.start), u32::from(self.end));
-        let (s2, e2) = (u32::from(other.start), u32::from(other.end));
-        core::cmp::max(s1, s2) <= core::cmp::min(e1, e2).saturating_add(1)
+        let start = core::cmp::max(self.start, other.start);
+        let end = core::cmp::min(self.end, other.end);
+        // `next_char` skips the surrogate range, so U+D7FF and U+E000 are
+        // adjacent. Adding one to the scalar value instead leaves two such
+        // ranges unmerged, and `negate` then derives a range whose start is
+        // greater than its end.
+        start <= end || next_char(end) == Some(start)
     }
 
     /// Returns true if and only if the intersection of this range and the

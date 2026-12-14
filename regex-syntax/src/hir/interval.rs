@@ -514,11 +514,15 @@ pub trait Interval:
     /// are contiguous if and only if the ranges are either overlapping or
     /// adjacent.
     fn is_contiguous(&self, other: &Self) -> bool {
-        let lower1 = self.lower().as_u32();
-        let upper1 = self.upper().as_u32();
-        let lower2 = other.lower().as_u32();
-        let upper2 = other.upper().as_u32();
-        cmp::max(lower1, lower2) <= cmp::min(upper1, upper2).saturating_add(1)
+        let lower = cmp::max(self.lower(), other.lower());
+        let upper = cmp::min(self.upper(), other.upper());
+        // Adjacency is in terms of the bound's own successor and not its
+        // scalar value plus one. For `char` bounds, U+D7FF and U+E000 are
+        // adjacent, since the surrogate range between them contains no
+        // scalar values. `increment` can't panic here: if the ranges don't
+        // overlap then `upper < lower`, and so `upper` is not the maximum
+        // bound.
+        lower <= upper || lower == upper.increment()
     }
 
     /// Returns true if and only if the intersection of this range and the
@@ -543,7 +547,6 @@ pub trait Bound:
 {
     fn min_value() -> Self;
     fn max_value() -> Self;
-    fn as_u32(self) -> u32;
     fn increment(self) -> Self;
     fn decrement(self) -> Self;
 }
@@ -554,9 +557,6 @@ impl Bound for u8 {
     }
     fn max_value() -> Self {
         u8::MAX
-    }
-    fn as_u32(self) -> u32 {
-        u32::from(self)
     }
     fn increment(self) -> Self {
         self.checked_add(1).unwrap()
@@ -572,9 +572,6 @@ impl Bound for char {
     }
     fn max_value() -> Self {
         '\u{10FFFF}'
-    }
-    fn as_u32(self) -> u32 {
-        u32::from(self)
     }
 
     fn increment(self) -> Self {
