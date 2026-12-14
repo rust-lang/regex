@@ -25,14 +25,13 @@ path/to/baz:3:It's a Trap!
 
 let mut results = vec![];
 for (_, [path, lineno, line]) in re.captures_iter(hay).map(|c| c.extract()) {
-    results.push((path, lineno.parse::<u64>()?, line));
+    results.push((path, lineno.parse::<u64>().unwrap(), line));
 }
 assert_eq!(results, vec![
     ("path/to/foo", 54, "Blue Harvest"),
     ("path/to/bar", 90, "Something, Something, Something, Dark Side"),
     ("path/to/baz", 3, "It's a Trap!"),
 ]);
-# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 Or, make use of the [`regex!`](crate::regex) macro to compile the regex once
