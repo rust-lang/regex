@@ -121,6 +121,17 @@ replace!(
     "ba "
 );
 
+// A braced reference is a capture group index only when it is all ASCII
+// digits, so `${+1}` names a group that cannot exist.
+replace!(
+    capture_braced_signed_index,
+    replace_all,
+    r"(.)(.)",
+    "ab",
+    "${+1}${+0}${1}",
+    "a"
+);
+
 replace!(
     impl_string,
     replace,
