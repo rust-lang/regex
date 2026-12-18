@@ -310,9 +310,12 @@ fn find_cap_ref_braced(rep: &[u8], mut i: usize) -> Option<CaptureRef<'_>> {
         Ok(cap) => cap,
     };
     Some(CaptureRef {
+        // A braced reference is an index only when it is a sequence of ASCII
+        // digits. `usize::from_str` is too lax on its own, since it also
+        // accepts a leading `+`.
         cap: match cap.parse::<usize>() {
-            Ok(i) => Ref::Number(i),
-            Err(_) => Ref::Named(cap),
+            Ok(i) if cap.bytes().all(|b| b.is_ascii_digit()) => Ref::Number(i),
+            _ => Ref::Named(cap),
         },
         end: i + 1,
     })
@@ -379,6 +382,8 @@ mod tests {
     find!(find_cap_ref24, "${a☃}", c!("a☃", 7));
     find!(find_cap_ref25, "${☃a}", c!("☃a", 7));
     find!(find_cap_ref26, "${名字}", c!("名字", 9));
+    find!(find_cap_ref27, "${+1}", c!("+1", 5));
+    find!(find_cap_ref28, "${+0}", c!("+0", 5));
 
     fn interpolate_string(
         mut name_to_index: Vec<(&'static str, usize)>,
@@ -572,5 +577,21 @@ mod tests {
         vec!["", "yyy", "xxx"],
         "test ${wat $bar ok",
         "test ${wat yyy ok",
+    );
+
+    interp!(
+        interp16,
+        vec![("bar", 1), ("foo", 2)],
+        vec!["zzz", "yyy", "xxx"],
+        "test ${+1} test",
+        "test  test",
+    );
+
+    interp!(
+        interp17,
+        vec![("bar", 1), ("foo", 2)],
+        vec!["zzz", "yyy", "xxx"],
+        "test ${+0} test",
+        "test  test",
     );
 }
