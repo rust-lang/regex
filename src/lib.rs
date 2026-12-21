@@ -953,6 +953,14 @@ These classes are based on the definitions provided in
 [[:xdigit:]]   hex digit ([0-9A-Fa-f])
 </pre>
 
+Note that the `[:NAME:]` syntax is only recognized as an ASCII character
+class when `NAME` is one of the names listed above. If the name is not
+recognized, then no error is reported. Instead, for compatibility with other
+regex engines, the pattern is treated as a normal nested character class.
+For example, `[[:XID_Start:]]` matches any one of the characters `:`, `X`,
+`I`, `D`, `_`, `S`, `t`, `a` or `r`. To match a Unicode character class by
+name, use the `\p{NAME}` syntax instead. For example, `\p{XID_Start}`.
+
 # Untrusted input
 
 This crate is meant to be able to run regex searches on untrusted haystacks
