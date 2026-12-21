@@ -113,13 +113,34 @@ impl<'e, E: core::fmt::Display> core::fmt::Display for Formatter<'e, E> {
                 writeln!(f, "{}", notes.join("\n"))?;
             }
             write!(f, "error: {}", self.err)?;
+            self.fmt_byte_offsets(f)?;
         } else {
             writeln!(f, "regex parse error:")?;
             let notated = Spans::from_formatter(self).notate();
             write!(f, "{notated}")?;
             write!(f, "error: {}", self.err)?;
+            self.fmt_byte_offsets(f)?;
         }
         Ok(())
+    }
+}
+
+impl<'e, E> Formatter<'e, E> {
+    /// Write the byte offset of the error, so that the error location can
+    /// be identified precisely even when the caret is rendered in the wrong
+    /// place (for example, when the pattern contains grapheme clusters).
+    ///
+    /// If the error has an auxiliary span, its byte offset is written as
+    /// well.
+    fn fmt_byte_offsets(
+        &self,
+        f: &mut core::fmt::Formatter<'_>,
+    ) -> core::fmt::Result {
+        write!(f, " (at byte offset {}", self.span.start.offset)?;
+        if let Some(aux) = self.aux_span {
+            write!(f, ", original at byte offset {}", aux.start.offset)?;
+        }
+        write!(f, ")")
     }
 }
 
@@ -304,8 +325,69 @@ mod tests {
 regex parse error:
     \\u{[^}]*}
         ^
-error: repetition quantifier expects a valid decimal
+error: repetition quantifier expects a valid decimal (at byte offset 4)
 "#,
+        );
+    }
+
+    // See: https://github.com/rust-lang/regex/issues/1132
+    #[test]
+    fn byte_offset_with_grapheme_cluster() {
+        assert_panic_message(
+            "क्\\u12G4",
+            r#"
+regex parse error:
+    क्\u12G4
+          ^
+error: invalid hexadecimal digit (at byte offset 10)
+"#,
+        );
+    }
+
+    // See: https://github.com/rust-lang/regex/issues/1132
+    #[test]
+    fn byte_offset_with_auxiliary_span() {
+        assert_panic_message(
+            r"(?P<x>a)(?P<x>b)",
+            r#"
+regex parse error:
+    (?P<x>a)(?P<x>b)
+        ^       ^
+error: duplicate capture group name (at byte offset 12, original at byte offset 4)
+"#,
+        );
+    }
+
+    // See: https://github.com/rust-lang/regex/issues/1132
+    #[test]
+    fn byte_offset_multiline() {
+        assert_panic_message(
+            "a{\n",
+            r#"
+regex parse error:
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+1: a{
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+on line 1 (column 2) through line 2 (column 0)
+error: unclosed counted repetition (at byte offset 1)
+"#,
+        );
+    }
+
+    // See: https://github.com/rust-lang/regex/issues/1132
+    #[test]
+    fn byte_offset_hir_error() {
+        let err =
+            crate::ParserBuilder::new().build().parse(r"\p{Foo}").unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            r#"
+regex parse error:
+    \p{Foo}
+    ^^^^^^^
+error: Unicode property not found (at byte offset 0)
+"#
+            .trim()
         );
     }
 }
