@@ -476,7 +476,17 @@ pub(crate) fn find_overlapping_rev<A: Automaton + ?Sized>(
                 if match_index < match_len {
                     state.next_match_index = Some(match_index + 1);
                     let pattern = dfa.match_pattern(sid, match_index);
-                    state.mat = Some(HalfMatch::new(pattern, state.at));
+                    // The remaining patterns of this match state belong at
+                    // the same offset as its first pattern. A match found in
+                    // the loop below is delayed by one byte, while a match
+                    // found on the EOI transition is at the start of the
+                    // span.
+                    let offset = if state.rev_eoi {
+                        input.start()
+                    } else {
+                        state.at + 1
+                    };
+                    state.mat = Some(HalfMatch::new(pattern, offset));
                     return Ok(());
                 }
             }
