@@ -87,8 +87,8 @@ pub(crate) fn decode_last(bytes: &[u8]) -> Option<Result<char, u8>> {
     }
     match decode(&bytes[start..]) {
         None => None,
-        Some(Ok(ch)) => Some(Ok(ch)),
-        Some(Err(_)) => Some(Err(bytes[bytes.len() - 1])),
+        Some(Ok(ch)) if start + ch.len_utf8() == bytes.len() => Some(Ok(ch)),
+        Some(_) => Some(Err(bytes[bytes.len() - 1])),
     }
 }
 
