@@ -751,6 +751,14 @@ unescape = true
 unicode = false
 utf8 = false
 
+[[test]]
+name = "unicode5-noutf8-stray-continuation"
+regex = '\b1'
+haystack = 'a\x801'
+matches = [[2, 3]]
+unescape = true
+utf8 = false
+
 # Some tests of no particular significance.
 [[test]]
 name = "unicode6"
