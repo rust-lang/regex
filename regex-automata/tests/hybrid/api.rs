@@ -1,9 +1,9 @@
 use std::error::Error;
 
 use regex_automata::{
-    hybrid::dfa::{OverlappingState, DFA},
+    hybrid::dfa::{Cache, OverlappingState, DFA},
     nfa::thompson,
-    HalfMatch, Input, MatchError,
+    HalfMatch, Input, MatchError, MatchKind,
 };
 
 // A tagged start state can be reached after the DFA has recorded a match. A
@@ -197,5 +197,58 @@ fn unicode_word_implicitly_works() -> Result<(), Box<dyn Error>> {
         Ok(Some(expected)),
         dfa.try_search_fwd(&mut cache, &Input::new(" a")),
     );
+    Ok(())
+}
+
+// Tests that a reverse overlapping search reports every pattern of a match
+// state at the offset where the match starts. Only the first pattern of a
+// match state used to account for the one byte match delay, so the rest were
+// reported one byte early.
+//
+// See: https://github.com/rust-lang/regex/issues/1418
+#[test]
+fn overlapping_rev_match_offsets() -> Result<(), Box<dyn Error>> {
+    fn search(
+        dfa: &DFA,
+        cache: &mut Cache,
+        input: &Input<'_>,
+    ) -> Result<Vec<HalfMatch>, MatchError> {
+        let mut state = OverlappingState::start();
+        let mut matches = vec![];
+        loop {
+            dfa.try_search_overlapping_rev(cache, input, &mut state)?;
+            match state.get_match() {
+                None => break,
+                Some(hm) => matches.push(hm),
+            }
+        }
+        Ok(matches)
+    }
+
+    // Both patterns match 'a' at offset 2, and only the second pattern also
+    // matches 'b' at offset 1.
+    let dfa = DFA::builder()
+        .configure(DFA::config().match_kind(MatchKind::All))
+        .thompson(thompson::Config::new().reverse(true))
+        .build_many(&["a", "[ab]"])?;
+    let mut cache = dfa.create_cache();
+    let expected = vec![
+        HalfMatch::must(0, 2),
+        HalfMatch::must(1, 2),
+        HalfMatch::must(1, 1),
+    ];
+    assert_eq!(expected, search(&dfa, &mut cache, &Input::new("xba"))?);
+
+    // A match found on the EOI transition starts at the beginning of the
+    // span, which isn't where the search began when the span is empty.
+    let dfa = DFA::builder()
+        .configure(DFA::config().match_kind(MatchKind::All))
+        .thompson(thompson::Config::new().reverse(true).utf8(false))
+        .build_many(&["", r"(?-u:\b)"])?;
+    let mut cache = dfa.create_cache();
+    let expected = vec![HalfMatch::must(0, 3), HalfMatch::must(1, 3)];
+    let input = Input::new("xy zw").span(3..3);
+    assert_eq!(expected, search(&dfa, &mut cache, &input)?);
+
     Ok(())
 }

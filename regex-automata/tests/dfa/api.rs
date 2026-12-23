@@ -3,7 +3,7 @@ use std::error::Error;
 use regex_automata::{
     dfa::{dense, Automaton, OverlappingState},
     nfa::thompson,
-    Anchored, HalfMatch, Input, MatchError,
+    Anchored, HalfMatch, Input, MatchError, MatchKind,
 };
 
 // Tests that quit bytes in the forward direction work correctly.
@@ -157,6 +157,72 @@ fn universal_start_search() -> Result<(), Box<dyn Error>> {
     check(&dfa, haystack, 1, 3)?;
     check(&dfa, &haystack[3..], 0, 7)?;
     check(&dfa, &haystack[10..], 1, 5)?;
+
+    Ok(())
+}
+
+// Tests that a reverse overlapping search reports every pattern of a match
+// state at the offset where the match starts. Only the first pattern of a
+// match state used to account for the one byte match delay, so the rest were
+// reported one byte early.
+//
+// See: https://github.com/rust-lang/regex/issues/1418
+#[test]
+fn overlapping_rev_match_offsets() -> Result<(), Box<dyn Error>> {
+    fn search<A: Automaton>(
+        dfa: &A,
+        input: &Input<'_>,
+    ) -> Result<Vec<HalfMatch>, MatchError> {
+        let mut state = OverlappingState::start();
+        let mut matches = vec![];
+        loop {
+            dfa.try_search_overlapping_rev(input, &mut state)?;
+            match state.get_match() {
+                None => break,
+                Some(hm) => matches.push(hm),
+            }
+        }
+        Ok(matches)
+    }
+
+    // Both patterns match 'a' at offset 2, and only the second pattern also
+    // matches 'b' at offset 1.
+    let dfa = dense::Builder::new()
+        .configure(dense::Config::new().match_kind(MatchKind::All))
+        .thompson(thompson::Config::new().reverse(true))
+        .build_many(&["a", "[ab]"])?;
+    let expected = vec![
+        HalfMatch::must(0, 2),
+        HalfMatch::must(1, 2),
+        HalfMatch::must(1, 1),
+    ];
+    assert_eq!(expected, search(&dfa, &Input::new("xba"))?);
+    assert_eq!(expected, search(&dfa.to_sparse()?, &Input::new("xba"))?);
+
+    // A match can't start in the middle of a codepoint. The 'é' here occupies
+    // 1..3, and pattern 1 was reported at offset 2.
+    let dfa = dense::Builder::new()
+        .configure(dense::Config::new().match_kind(MatchKind::All))
+        .thompson(thompson::Config::new().reverse(true))
+        .build_many(&["a", "[a-z]"])?;
+    let expected = vec![
+        HalfMatch::must(0, 3),
+        HalfMatch::must(1, 3),
+        HalfMatch::must(0, 0),
+        HalfMatch::must(1, 0),
+    ];
+    assert_eq!(expected, search(&dfa, &Input::new("a\u{E9}a"))?);
+
+    // A match found on the EOI transition starts at the beginning of the
+    // span, which isn't where the search began when the span is empty.
+    let dfa = dense::Builder::new()
+        .configure(dense::Config::new().match_kind(MatchKind::All))
+        .thompson(thompson::Config::new().reverse(true).utf8(false))
+        .build_many(&["", r"(?-u:\b)"])?;
+    let expected = vec![HalfMatch::must(0, 3), HalfMatch::must(1, 3)];
+    let input = Input::new("xy zw").span(3..3);
+    assert_eq!(expected, search(&dfa, &input)?);
+    assert_eq!(expected, search(&dfa.to_sparse()?, &input)?);
 
     Ok(())
 }
