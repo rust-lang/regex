@@ -866,32 +866,20 @@ impl LookMatcher {
                 // anyway, and thus, the byte classes don't need to either
                 // since they are themselves only used in DFAs.
                 //
-                // FIXME: It seems like the calls to 'set_range' here are
-                // completely invariant, which means we could just hard-code
-                // them here without needing to write a loop. And we only need
-                // to do this dance at most once per regex.
+                // Mark the maximal contiguous runs of ASCII word/non-word bytes.
+                // This is equivalent to scanning all 256 bytes with
+                // `utf8::is_word_byte`: word bytes are 0-9, A-Z, _, a-z.
                 //
                 // FIXME: Is this correct for \B?
-                let iswb = utf8::is_word_byte;
-                // This unwrap is OK because we guard every use of 'asu8' with
-                // a check that the input is <= 255.
-                let asu8 = |b: u16| u8::try_from(b).unwrap();
-                let mut b1: u16 = 0;
-                let mut b2: u16;
-                while b1 <= 255 {
-                    b2 = b1 + 1;
-                    while b2 <= 255 && iswb(asu8(b1)) == iswb(asu8(b2)) {
-                        b2 += 1;
-                    }
-                    // The guards above guarantee that b2 can never get any
-                    // bigger.
-                    assert!(b2 <= 256);
-                    // Subtracting 1 from b2 is always OK because it is always
-                    // at least 1 greater than b1, and the assert above
-                    // guarantees that the asu8 conversion will succeed.
-                    set.set_range(asu8(b1), asu8(b2.checked_sub(1).unwrap()));
-                    b1 = b2;
-                }
+                set.set_range(0, 47);
+                set.set_range(48, 57);
+                set.set_range(58, 64);
+                set.set_range(65, 90);
+                set.set_range(91, 94);
+                set.set_range(95, 95);
+                set.set_range(96, 96);
+                set.set_range(97, 122);
+                set.set_range(123, 255);
             }
         }
     }
