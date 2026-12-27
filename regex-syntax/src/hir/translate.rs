@@ -44,6 +44,7 @@ impl TranslatorBuilder {
         Translator {
             stack: RefCell::new(vec![]),
             flags: Cell::new(self.flags),
+            initial_flags: self.flags,
             utf8: self.utf8,
             line_terminator: self.line_terminator,
         }
@@ -149,6 +150,9 @@ pub struct Translator {
     stack: RefCell<Vec<HirFrame>>,
     /// The current flag settings.
     flags: Cell<Flags>,
+    /// The flag settings this translator was built with, restored before
+    /// each call to `translate`.
+    initial_flags: Flags,
     /// Whether we're allowed to produce HIR that can match arbitrary bytes.
     utf8: bool,
     /// The line terminator to use for `.`.
@@ -171,6 +175,11 @@ impl Translator {
     /// provided. The translator does not use the pattern string during any
     /// correct translation, but is used for error reporting.
     pub fn translate(&mut self, pattern: &str, ast: &Ast) -> Result<Hir> {
+        // A translator may be reused across patterns. Reset the stack and
+        // flags so state from an earlier (possibly failed) translation does
+        // not leak into this one.
+        self.stack.borrow_mut().clear();
+        self.flags.set(self.initial_flags);
         ast::visit(ast, TranslatorI::new(self, pattern))
     }
 }
