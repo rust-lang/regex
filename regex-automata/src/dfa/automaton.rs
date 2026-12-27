@@ -99,11 +99,10 @@ use crate::{
 /// * `Automaton::start_state` always returns a valid state ID or an error or
 /// panics.
 /// * `Automaton::next_state`, when given a valid state ID, always returns
-/// a valid state ID for all values of `anchored` and `byte`, or otherwise
-/// panics.
+/// a valid state ID for all values of `input`, or otherwise panics.
 ///
 /// In general, the rest of the methods on `Automaton` need to uphold their
-/// contracts as well. For example, `Automaton::is_dead` should only returns
+/// contracts as well. For example, `Automaton::is_dead_state` should only return
 /// true if the given state ID is actually a dead state.
 pub unsafe trait Automaton {
     /// Transitions from the current state to the next state, given the next

@@ -1161,7 +1161,7 @@ impl DFA {
     /// The only valid value for `current` is the lazy state ID returned
     /// by the most recent call to `next_state`, `next_state_untagged`,
     /// `next_state_untagged_unchecked`, `start_state_forward` or
-    /// `state_state_reverse` for the given `cache`. Any state ID returned from
+    /// `start_state_reverse` for the given `cache`. Any state ID returned from
     /// prior calls to these routines (with the same `cache`) is considered
     /// invalid (even if it gives an appearance of working). State IDs returned
     /// from _any_ prior call for different `cache` values are also always
@@ -1261,7 +1261,7 @@ impl DFA {
     /// The only valid value for `current` is an **untagged** lazy
     /// state ID returned by the most recent call to `next_state`,
     /// `next_state_untagged`, `next_state_untagged_unchecked`,
-    /// `start_state_forward` or `state_state_reverse` for the given `cache`.
+    /// `start_state_forward` or `start_state_reverse` for the given `cache`.
     /// Any state ID returned from prior calls to these routines (with the
     /// same `cache`) is considered invalid (even if it gives an appearance
     /// of working). State IDs returned from _any_ prior call for different
@@ -1386,7 +1386,7 @@ impl DFA {
     /// The only valid value for `current` is an **untagged** lazy
     /// state ID returned by the most recent call to `next_state`,
     /// `next_state_untagged`, `next_state_untagged_unchecked`,
-    /// `start_state_forward` or `state_state_reverse` for the given `cache`.
+    /// `start_state_forward` or `start_state_reverse` for the given `cache`.
     /// Any state ID returned from prior calls to these routines (with the
     /// same `cache`) is considered invalid (even if it gives an appearance
     /// of working). State IDs returned from _any_ prior call for different
@@ -1398,9 +1398,6 @@ impl DFA {
     ///
     /// Not all validity rules are checked, even in debug mode. Callers are
     /// required to uphold these rules themselves.
-    ///
-    /// Violating these state ID validity rules will not sacrifice memory
-    /// safety, but _may_ produce an incorrect result or a panic.
     ///
     /// # Safety
     ///
@@ -1451,7 +1448,7 @@ impl DFA {
     /// The only valid value for `current` is the lazy state ID returned
     /// by the most recent call to `next_state`, `next_state_untagged`,
     /// `next_state_untagged_unchecked`, `start_state_forward` or
-    /// `state_state_reverse` for the given `cache`. Any state ID returned from
+    /// `start_state_reverse` for the given `cache`. Any state ID returned from
     /// prior calls to these routines (with the same `cache`) is considered
     /// invalid (even if it gives an appearance of working). State IDs returned
     /// from _any_ prior call for different `cache` values are also always
