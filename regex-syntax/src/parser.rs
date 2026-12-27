@@ -252,3 +252,25 @@ impl Parser {
         Ok(hir)
     }
 }
+
+#[cfg(test)]
+mod reuse_tests {
+    use super::*;
+
+    #[test]
+    fn parse_reuse_flags_do_not_leak() {
+        let mut p = Parser::new();
+        let first = p.parse("a").unwrap();
+        let second = p.parse("(?i)a").unwrap();
+        let third = p.parse("a").unwrap();
+        assert_eq!(first, third);
+        assert_ne!(second, third);
+    }
+
+    #[test]
+    fn parse_reuse_after_error_does_not_panic() {
+        let mut p = Parser::new();
+        p.parse(r"x(?:\p{Nope})").unwrap_err();
+        assert_eq!(p.parse("a").unwrap(), Parser::new().parse("a").unwrap());
+    }
+}
