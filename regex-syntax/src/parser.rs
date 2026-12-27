@@ -261,7 +261,7 @@ mod reuse_tests {
     fn parse_reuse_flags_do_not_leak() {
         let mut p = Parser::new();
         let first = p.parse("a").unwrap();
-        let second = p.parse("(?i)a").unwrap();
+        let second = p.parse("(?i-u)a").unwrap();
         let third = p.parse("a").unwrap();
         assert_eq!(first, third);
         assert_ne!(second, third);
