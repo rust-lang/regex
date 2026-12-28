@@ -92,3 +92,12 @@ fn regression_complete_literals_suffix_incorrect() {
     let hay = "FUBAR";
     assert_eq!(0, re.find_iter(hay).count());
 }
+
+// See: https://github.com/rust-lang/regex/issues/1442
+#[cfg(feature = "unicode-perl")]
+#[test]
+fn regression_set_is_match_empty_no_captures() {
+    let set = regex::RegexSet::new([r"^a", r"^\b"]).unwrap();
+    assert!(set.is_match("é"));
+    assert_eq!(vec![1], set.matches("é").iter().collect::<Vec<usize>>());
+}

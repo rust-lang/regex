@@ -59,3 +59,48 @@ fn too_many_slots_normal_pattern() {
     assert_eq!(slots[0], Some(NonMaxUsize::new(0).unwrap()));
     assert_eq!(slots[1], Some(NonMaxUsize::new(3).unwrap()));
 }
+
+// When an NFA is built without any capture states, its `GroupInfo` reports
+// zero implicit slots. The one-pass DFA used that to decide how many slots it
+// needed for filtering out empty matches that split a codepoint, and would
+// panic as a result.
+//
+// See: https://github.com/rust-lang/regex/issues/1442
+#[test]
+fn utf8_empty_without_captures() {
+    use regex_automata::{
+        dfa::onepass::DFA,
+        nfa::thompson::{self, WhichCaptures},
+        Anchored, Input, PatternID,
+    };
+
+    let build = |patterns: &[&str]| {
+        DFA::builder()
+            .thompson(
+                thompson::Config::new().which_captures(WhichCaptures::None),
+            )
+            .build_many(patterns)
+            .unwrap()
+    };
+    // Try fewer slots than are needed, exactly enough and more than enough.
+    let check = |patterns: &[&str], input: Input<'_>, expected| {
+        let re = build(patterns);
+        let mut cache = re.create_cache();
+        for len in 0..=(2 * patterns.len() + 2) {
+            let mut slots = vec![None; len];
+            let got = re.try_search_slots(&mut cache, &input, &mut slots);
+            assert_eq!(
+                Ok(expected),
+                got,
+                "patterns: {patterns:?}, slots: {len}",
+            );
+        }
+    };
+
+    let input = Input::new("☃").anchored(Anchored::Yes);
+    let split = input.clone().range(1..);
+    check(&[""], input.clone(), Some(PatternID::must(0)));
+    check(&[""], split.clone(), None);
+    check(&["a", ""], input, Some(PatternID::must(1)));
+    check(&["a", ""], split, None);
+}
