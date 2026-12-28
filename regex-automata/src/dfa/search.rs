@@ -505,9 +505,12 @@ pub(crate) fn find_overlapping_rev<A: Automaton + ?Sized>(
             if dfa.is_start_state(sid) {
                 if dfa.is_accel_state(sid) {
                     let needles = dfa.accelerator(sid);
+                    // The accelerator searches the entire haystack before
+                    // 'at', so make sure we don't go past the start of the
+                    // caller's span.
                     state.at =
                         accel::find_rev(needles, input.haystack(), state.at)
-                            .map(|i| i + 1)
+                            .map(|i| core::cmp::max(i + 1, input.start()))
                             .unwrap_or(input.start());
                 }
             } else if dfa.is_match_state(sid) {
@@ -524,9 +527,11 @@ pub(crate) fn find_overlapping_rev<A: Automaton + ?Sized>(
                 // byte values. However, there might be an EOI transition. So
                 // we set 'at' to the end of the haystack, which will cause
                 // this loop to stop and fall down into the EOI transition.
+                //
+                // As above, don't go past the start of the caller's span.
                 state.at =
                     accel::find_rev(needles, input.haystack(), state.at)
-                        .map(|i| i + 1)
+                        .map(|i| core::cmp::max(i + 1, input.start()))
                         .unwrap_or(input.start());
             } else if dfa.is_dead_state(sid) {
                 return Ok(());
