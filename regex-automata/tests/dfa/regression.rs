@@ -73,3 +73,68 @@ fn prefilter_does_not_skip_pending_match() {
     assert_eq!(expected, dfa.try_search_fwd(&input));
     assert_eq!(expected, dfa.to_sparse().unwrap().try_search_fwd(&input));
 }
+
+// When a DFA state is accelerated, a reverse overlapping search must not skip
+// past the beginning of the span given by the caller.
+//
+// See: https://github.com/rust-lang/regex/issues/1448
+#[test]
+fn overlapping_rev_acceleration_respects_span() {
+    use regex_automata::{
+        dfa::{dense, Automaton, OverlappingState},
+        nfa::thompson,
+        util::syntax,
+        Anchored, HalfMatch, Input, MatchError, MatchKind,
+    };
+
+    fn find_all(
+        dfa: &impl Automaton,
+        input: &Input<'_>,
+    ) -> Result<Vec<HalfMatch>, MatchError> {
+        let mut matches = vec![];
+        let mut state = OverlappingState::start();
+        loop {
+            dfa.try_search_overlapping_rev(input, &mut state)?;
+            match state.get_match() {
+                None => return Ok(matches),
+                Some(hm) => matches.push(hm),
+            }
+        }
+    }
+
+    let build = |accelerate: bool| {
+        dense::Builder::new()
+            .configure(
+                dense::Config::new()
+                    .match_kind(MatchKind::All)
+                    .accelerate(accelerate),
+            )
+            .thompson(thompson::Config::new().reverse(true).utf8(false))
+            .syntax(syntax::Config::new().unicode(false).utf8(false))
+            .build("a[^b]*c")
+            .unwrap()
+    };
+    let (accel, noaccel) = (build(true), build(false));
+    let sparse = accel.to_sparse().unwrap();
+
+    // In the first two haystacks, the only 'a' precedes the shorter spans.
+    for haystack in ["xxxxazzzzc", "azzzzc", "aazbazazzzc"] {
+        for start in 0..=haystack.len() {
+            for anchored in [Anchored::Yes, Anchored::No] {
+                let input =
+                    Input::new(haystack).range(start..).anchored(anchored);
+                let expected = find_all(&noaccel, &input);
+                assert_eq!(expected, find_all(&accel, &input), "{input:?}");
+                assert_eq!(expected, find_all(&sparse, &input), "{input:?}");
+            }
+        }
+    }
+
+    // Also check against something that doesn't come from the DFA itself.
+    let input = Input::new("xxxxazzzzc").anchored(Anchored::Yes);
+    assert_eq!(Ok(vec![]), find_all(&accel, &input.clone().range(7..)));
+    assert_eq!(
+        Ok(vec![HalfMatch::must(0, 4)]),
+        find_all(&accel, &input.range(4..)),
+    );
+}
