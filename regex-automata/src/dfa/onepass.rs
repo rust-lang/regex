@@ -1981,14 +1981,19 @@ impl DFA {
             return self.try_search_slots_imp(cache, input, slots);
         }
         // See PikeVM::try_search_slots for why we do this.
-        let min = self.get_nfa().group_info().implicit_slot_len();
+        //
+        // Unlike the PikeVM, the one-pass DFA always requires two slots for
+        // every pattern when `utf8empty` is `true`. We specifically do not use
+        // `GroupInfo::implicit_slot_len` here, since it returns `0` when the
+        // NFA was built with `WhichCaptures::None`, regardless of the number
+        // of patterns.
+        let min = self.explicit_slot_start;
         // We can only use `try_search_slots_imp` when we have sufficient
-        // slots. And in particular, the one-pass DFA always requires two slots
-        // when `utf8empty` is `true`.
-        if slots.len() >= min && min >= 2 {
+        // slots.
+        if slots.len() >= min {
             return self.try_search_slots_imp(cache, input, slots);
         }
-        if self.get_nfa().pattern_len() <= 1 {
+        if self.get_nfa().pattern_len() == 1 {
             let mut enough = [None, None];
             let got = self.try_search_slots_imp(cache, input, &mut enough)?;
             // This is OK because we know `enough_slots` is strictly bigger
