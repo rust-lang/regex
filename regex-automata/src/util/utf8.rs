@@ -87,8 +87,13 @@ pub(crate) fn decode_last(bytes: &[u8]) -> Option<Result<char, u8>> {
     }
     match decode(&bytes[start..]) {
         None => None,
-        Some(Ok(ch)) => Some(Ok(ch)),
-        Some(Err(_)) => Some(Err(bytes[bytes.len() - 1])),
+        // The codepoint decoded at `start` is only the last codepoint in
+        // `bytes` when it ends where `bytes` does. If it is shorter than the
+        // window we walked back over, then the bytes between its end and the
+        // end of `bytes` are continuation bytes that belong to no valid
+        // encoding, and the last byte is what we report.
+        Some(Ok(ch)) if ch.len_utf8() == bytes.len() - start => Some(Ok(ch)),
+        Some(_) => Some(Err(bytes[bytes.len() - 1])),
     }
 }
 

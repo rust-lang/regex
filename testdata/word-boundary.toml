@@ -751,6 +751,36 @@ unescape = true
 unicode = false
 utf8 = false
 
+# A word codepoint followed by a stray continuation byte does not leave the
+# haystack ending in a word codepoint, since the continuation byte is not part
+# of any valid encoding. So a word boundary exists between it and the '1', just
+# like it does for the \xFF cases above.
+[[test]]
+name = "noutf8-continuation-after-word"
+regex = '\b'
+haystack = 'a\x801'
+matches = [[0, 0], [1, 1], [2, 2], [3, 3]]
+unescape = true
+utf8 = false
+
+[[test]]
+name = "noutf8-not-continuation-after-word"
+regex = '\B'
+haystack = 'a\x801'
+matches = []
+unescape = true
+utf8 = false
+
+# Same as above, but where walking back over the continuation byte lands on the
+# leading byte of a complete multi-byte word codepoint.
+[[test]]
+name = "noutf8-continuation-after-multibyte-word"
+regex = '\b'
+haystack = '\xC3\xA9\x801'
+matches = [[0, 0], [2, 2], [3, 3], [4, 4]]
+unescape = true
+utf8 = false
+
 # Some tests of no particular significance.
 [[test]]
 name = "unicode6"
