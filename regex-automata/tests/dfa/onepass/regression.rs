@@ -59,3 +59,66 @@ fn too_many_slots_normal_pattern() {
     assert_eq!(slots[0], Some(NonMaxUsize::new(0).unwrap()));
     assert_eq!(slots[1], Some(NonMaxUsize::new(3).unwrap()));
 }
+
+// Regression tests for skipping in-loop Look::End checks and empty transition
+// epsilons in `onepass::DFA::search_imp`: Look::End must match only at
+// haystack end (not before or at an interior sub-span end), Look::EndLF /
+// Look::EndCRLF must still match mid-haystack, and transitions with looks or
+// slots must still be applied.
+#[test]
+fn search_loop_look_end_and_epsilons() {
+    use regex_automata::{dfa::onepass::DFA, Anchored, Input, Match};
+
+    // Look::End matches at haystack end, not before it, and not at a sub-span
+    // end before haystack end.
+    let dfa = DFA::new(r"^(a+)\z").unwrap();
+    let mut cache = dfa.create_cache();
+    let mut caps = dfa.create_captures();
+    dfa.captures(
+        &mut cache,
+        Input::new("aaa").anchored(Anchored::Yes),
+        &mut caps,
+    );
+    assert_eq!(Some(Match::must(0, 0..3)), caps.get_match());
+    assert_eq!(Some((0, 3)), caps.get_group(1).map(|s| (s.start, s.end)));
+    dfa.captures(
+        &mut cache,
+        Input::new("aaab").span(0..3).anchored(Anchored::Yes),
+        &mut caps,
+    );
+    assert_eq!(None, caps.get_match());
+
+    // Look::EndLF and Look::EndCRLF can match before input.end() and must NOT
+    // be skipped inside the loop.
+    for (pat, hay) in
+        [(r"(?m)^(a+)$", "aaa\nbbb"), (r"(?Rm)^(a+)$", "aaa\r\nbbb")]
+    {
+        let dfa = DFA::new(pat).unwrap();
+        let mut cache = dfa.create_cache();
+        let mut caps = dfa.create_captures();
+        dfa.captures(
+            &mut cache,
+            Input::new(hay).anchored(Anchored::Yes),
+            &mut caps,
+        );
+        assert_eq!(Some(Match::must(0, 0..3)), caps.get_match(), "{pat}");
+        assert_eq!(
+            Some((0, 3)),
+            caps.get_group(1).map(|s| (s.start, s.end)),
+            "{pat}",
+        );
+    }
+
+    // Transition with a look assertion that fails must still terminate.
+    let dfa = DFA::new(r"(?-u)^(a+)(?:\b(b+))?").unwrap();
+    let mut cache = dfa.create_cache();
+    let mut caps = dfa.create_captures();
+    dfa.captures(
+        &mut cache,
+        Input::new("aaab").anchored(Anchored::Yes),
+        &mut caps,
+    );
+    assert_eq!(Some(Match::must(0, 0..3)), caps.get_match());
+    assert_eq!(Some((0, 3)), caps.get_group(1).map(|s| (s.start, s.end)));
+    assert_eq!(None, caps.get_group(2));
+}

@@ -2146,31 +2146,43 @@ impl DFA {
         };
         let leftmost_first =
             matches!(self.config.get_match_kind(), MatchKind::LeftmostFirst);
+        let earliest = input.get_earliest();
         for at in input.start()..input.end() {
             let sid = next_sid;
             let trans = self.transition(sid, input.haystack()[at]);
             next_sid = trans.state_id();
             let epsilons = trans.epsilons();
-            if sid >= self.min_match_id {
+            // Inside the loop, 'at < input.end() <= input.haystack().len()',
+            // so 'Look::End' cannot match and 'find_match' would always return
+            // false and write nothing.
+            if sid >= self.min_match_id
+                && !self
+                    .pattern_epsilons(sid)
+                    .epsilons()
+                    .looks()
+                    .contains(Look::End)
+            {
                 if self.find_match(cache, input, at, sid, slots, &mut pid) {
-                    if input.get_earliest()
-                        || (leftmost_first && trans.match_wins())
-                    {
+                    if earliest || (leftmost_first && trans.match_wins()) {
                         return Ok(pid);
                     }
                 }
             }
-            if sid == DEAD
-                || (!epsilons.looks().is_empty()
+            if sid == DEAD {
+                return Ok(pid);
+            }
+            if !epsilons.is_empty() {
+                if !epsilons.looks().is_empty()
                     && !self.nfa.look_matcher().matches_set_inline(
                         epsilons.looks(),
                         input.haystack(),
                         at,
-                    ))
-            {
-                return Ok(pid);
+                    )
+                {
+                    return Ok(pid);
+                }
+                epsilons.slots().apply(at, cache.explicit_slots());
             }
-            epsilons.slots().apply(at, cache.explicit_slots());
         }
         if next_sid >= self.min_match_id {
             self.find_match(
