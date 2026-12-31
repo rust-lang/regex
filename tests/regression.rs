@@ -94,6 +94,7 @@ fn regression_complete_literals_suffix_incorrect() {
 }
 
 // See: https://github.com/rust-lang/regex/issues/1442
+#[cfg(feature = "unicode-perl")]
 #[test]
 fn regression_onepass_set_is_match_empty_utf8() {
     let set = regex::RegexSet::new(["^a", r"^\b"]).unwrap();
