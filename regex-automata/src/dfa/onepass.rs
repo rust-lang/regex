@@ -1996,7 +1996,10 @@ impl DFA {
             slots.copy_from_slice(&enough[..slots.len()]);
             return Ok(got);
         }
-        let mut enough = vec![None; min];
+        // When `WhichCaptures::None` is configured, `implicit_slot_len()` can
+        // be 0, while `try_search_slots_imp` still needs two implicit slots per
+        // pattern to verify that an empty match does not split a UTF-8 codepoint.
+        let mut enough = vec![None; min.max(self.get_nfa().pattern_len() * 2)];
         let got = self.try_search_slots_imp(cache, input, &mut enough)?;
         // This is OK because we know `enough_slots` is strictly bigger than
         // `slots`, otherwise this special case isn't reached.
