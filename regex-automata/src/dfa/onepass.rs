@@ -2079,9 +2079,10 @@ impl DFA {
         // input and then specialize our search routine based on that. In that
         // case, maybe an extra function call is OK, but even then, it might be
         // too much of a latency hit. Another idea is to just try and figure
-        // out how to reduce the code size of 'find_match'. RE2 has a trick
-        // here where the match handling isn't done if we know the next byte of
-        // input yields a match too. Maybe we adopt that?
+        // out how to reduce the code size of 'find_match'. We now adopt RE2's
+        // trick via 'skip_match' (skipping 'find_match' when the next byte
+        // guarantees an unconditional match overwriting the same pattern's
+        // slots, or when 'Look::End' cannot hold before 'input.end()').
         //
         // This just might be a tricky DFA to optimize.
 
@@ -2146,31 +2147,44 @@ impl DFA {
         };
         let leftmost_first =
             matches!(self.config.get_match_kind(), MatchKind::LeftmostFirst);
+        let earliest = input.get_earliest();
+        let single_pattern = self.pattern_len() == 1;
         for at in input.start()..input.end() {
             let sid = next_sid;
             let trans = self.transition(sid, input.haystack()[at]);
             next_sid = trans.state_id();
             let epsilons = trans.epsilons();
-            if sid >= self.min_match_id {
+            if sid >= self.min_match_id
+                && !self.skip_match(
+                    sid,
+                    next_sid,
+                    trans,
+                    earliest,
+                    leftmost_first,
+                    single_pattern,
+                )
+            {
                 if self.find_match(cache, input, at, sid, slots, &mut pid) {
-                    if input.get_earliest()
-                        || (leftmost_first && trans.match_wins())
-                    {
+                    if earliest || (leftmost_first && trans.match_wins()) {
                         return Ok(pid);
                     }
                 }
             }
-            if sid == DEAD
-                || (!epsilons.looks().is_empty()
+            if sid == DEAD {
+                return Ok(pid);
+            }
+            if !epsilons.is_empty() {
+                if !epsilons.looks().is_empty()
                     && !self.nfa.look_matcher().matches_set_inline(
                         epsilons.looks(),
                         input.haystack(),
                         at,
-                    ))
-            {
-                return Ok(pid);
+                    )
+                {
+                    return Ok(pid);
+                }
+                epsilons.slots().apply(at, cache.explicit_slots());
             }
-            epsilons.slots().apply(at, cache.explicit_slots());
         }
         if next_sid >= self.min_match_id {
             self.find_match(
@@ -2183,6 +2197,55 @@ impl DFA {
             );
         }
         Ok(pid)
+    }
+
+    /// Returns true when match handling for match state 'sid' at position 'at'
+    /// inside the search loop cannot affect the search result.
+    ///
+    /// Inside the loop, 'at < input.end() <= input.haystack().len()', so:
+    ///
+    /// 1) If the pattern epsilons of 'sid' require 'Look::End', then
+    ///    'find_match' is guaranteed to fail and write nothing because
+    ///    'Look::End' only matches at 'haystack.len()'.
+    /// 2) Otherwise (RE2's skip-match rule), when 'sid' itself has no look
+    ///    assertions, this is a non-earliest search, the transition is not
+    ///    'match_wins' under leftmost-first, and the transition has no look
+    ///    assertions:
+    ///    - If 'next_sid == sid' (a self-loop on the same match state), then
+    ///      even in a multi-pattern DFA the loop advances to the exact same
+    ///      state and pattern ID, where the subsequent 'find_match' is
+    ///      guaranteed to succeed and overwrite the pattern ID, end slot, and
+    ///      all explicit slots.
+    ///    - Otherwise, in a single-pattern DFA, if 'next_sid' is also a match
+    ///      state whose pattern epsilons have no look assertions, the
+    ///      subsequent 'find_match' on 'next_sid' is likewise guaranteed to
+    ///      overwrite the same pattern ID, end slot, and all explicit slots.
+    #[cfg_attr(feature = "perf-inline", inline(always))]
+    fn skip_match(
+        &self,
+        sid: StateID,
+        next_sid: StateID,
+        trans: Transition,
+        earliest: bool,
+        leftmost_first: bool,
+        single_pattern: bool,
+    ) -> bool {
+        let looks = self.pattern_epsilons(sid).epsilons().looks();
+        if looks.contains(Look::End) {
+            return true;
+        }
+        looks.is_empty()
+            && !earliest
+            && !(leftmost_first && trans.match_wins())
+            && trans.epsilons().looks().is_empty()
+            && (next_sid == sid
+                || (single_pattern
+                    && next_sid >= self.min_match_id
+                    && self
+                        .pattern_epsilons(next_sid)
+                        .epsilons()
+                        .looks()
+                        .is_empty()))
     }
 
     /// Assumes 'sid' is a match state and looks for whether a match can
